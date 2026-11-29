@@ -7,7 +7,7 @@
 package glados;
 
 import "math";
-import "ocean-v5/pros";
+import "github.com/junglehornet/ocean-v5/pros";
 
 // C bridge implemented in src/gui.cpp (declared in include/gui_bridge.h).
 extern void glados_gui_start(i8 arm_port, i8 wrist_port);
