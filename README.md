@@ -6,11 +6,20 @@ or `make` using a complete PROS ARM C++ toolchain, then upload through PROS.
 
 ## Brain screen and autonomous
 
-The single touch button starts **Red**. Each press alternates **Blue** / **Red**
+The home screen has a team button and a **Debug** button. The team starts
+**Red**. Each tap alternates **Blue** / **Red**
 and updates the atomic `selectedTeam` value in `src/main.cpp`. Holding the
 button does not repeat. The selector remains available in every competition
 mode. The team is sampled at autonomous start; changes during a run apply to
 the next run. Restarting the program resets the selection to Red.
+
+**Debug** opens live arm/wrist encoder readings in degrees, with **Back** and
+**Reset Positions** buttons. Reset cancels pickup and wrist leveling, stops the
+joints, and sets both encoder positions to zero at the current physical pose.
+It does not move the joints to the startup pose. Set the arm straight down and
+the claw horizontal before resetting if you want to preserve the original
+pickup and leveling calibration. Held controller input can resume joint motion.
+The page reports reset success or a motor connection error.
 
 Autonomous advances the auxiliary motor 120 degrees once for Blue, twice for
 Red, then drives forward at 25% for 1.5 seconds, as in v3.
@@ -62,8 +71,17 @@ motor velocity percentages are converted to RPM.
 ## Toolchain and validation
 
 Build with `make -j4`. A clean ARM firmware build and link passed using Arm
-GNU 15.3.rel2, producing `bin/cold.package.bin` and `bin/hot.package.bin`.
+GNU 15.3.rel2, producing `bin/monolith.bin`.
 The bundled PROS headers emit LLEMU deprecation warnings; this project's GUI
 uses `pros::screen` and does not require LLEMU or LVGL.
 Physical motor direction, joint calibration, touchscreen response, and
 competition operation still require checking on the robot.
+
+## Upload file-error workaround
+
+`USE_PACKAGE:=0` selects a single program binary. This bypasses the cached
+PROS library lookup that returned `0xD3` for the reported `0x19` metadata query.
+A clean build and link of `bin/monolith.bin` passed; upload to the brain still
+needs verification. Use the usual PROS Upload command from this project.
+Uploads transfer the complete program rather than an incremental hot package.
+To restore hot/cold packaging later, set `USE_PACKAGE:=1` and clean/rebuild.

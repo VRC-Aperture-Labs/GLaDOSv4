@@ -24,8 +24,9 @@ WARNFLAGS+=
 EXTRA_CFLAGS=
 EXTRA_CXXFLAGS=
 
-# Set to 1 to enable hot/cold linking
-USE_PACKAGE:=1
+# Use one program binary to avoid cached-library metadata failures on upload.
+# Set to 1 to restore hot/cold linking and smaller incremental uploads.
+USE_PACKAGE:=0
 
 # Add libraries you do not wish to include in the cold image here
 # EXCLUDE_COLD_LIBRARIES:= $(FWDIR)/your_library.a
@@ -48,6 +49,10 @@ EXCLUDE_SRC_FROM_LIB+=$(foreach file, $(SRCDIR)/main,$(foreach cext,$(CEXTS),$(f
 TEMPLATE_FILES=$(INCDIR)/$(LIBNAME)/*.h $(INCDIR)/$(LIBNAME)/*.hpp
 
 .DEFAULT_GOAL=quick
+
+# PROS monolith.bin depends on the output directory after a clean build.
+$(BINDIR):
+	@mkdir -p "$@"
 
 ################################################################################
 ################################################################################
