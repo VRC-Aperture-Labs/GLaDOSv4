@@ -18,8 +18,8 @@
 extern "C" {
 #endif
 
-/** Start the GUI task once. Ports are signed smart ports for the debug page. */
-void glados_gui_start(int8_t arm_port, int8_t wrist_port);
+/** Start the GUI task once. */
+void glados_gui_start();
 
 /** The team chosen on the screen: 0 = Red, 1 = Blue. */
 int32_t glados_selected_team(void);

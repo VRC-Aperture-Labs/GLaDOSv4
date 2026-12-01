@@ -10,7 +10,7 @@ import "math";
 import "github.com/junglehornet/ocean-v5/pros";
 
 // C bridge implemented in src/gui.cpp (declared in include/gui_bridge.h).
-extern void glados_gui_start(i8 arm_port, i8 wrist_port);
+extern void glados_gui_start();
 extern i32 glados_selected_team();
 extern bool glados_take_reset_request();
 extern void glados_set_reset_result(i32 result);
@@ -18,24 +18,24 @@ extern void glados_set_reset_result(i32 result);
 // Signed ports preserve the VEX project's reversals. Arm: red; all others: green.
 // Constructing a Motor only records the port; initialize() configures them.
 frontLeft: pros.Motor = pros.NewMotor(2);
-frontRight: pros.Motor = pros.NewMotor(-3);
+frontRight: pros.Motor = pros.NewMotor(3);
 backLeft: pros.Motor = pros.NewMotor(1);
-backRight: pros.Motor = pros.NewMotor(-4);
+backRight: pros.Motor = pros.NewMotor(4);
 intake: pros.Motor = pros.NewMotor(10);
-arm: pros.Motor = pros.NewMotor(-12);
-wrist: pros.Motor = pros.NewMotor(11);
-auxiliary: pros.Motor = pros.NewMotor(-5);
-clawPort: int = 'H';
-claw: pros.Pneumatic;
+armL: pros.Motor = pros.NewMotor(-12);
+armR: pros.Motor = pros.NewMotor(11);
+toggler: pros.Motor = pros.NewMotor(-5);
 controller: pros.Controller = pros.Master();
 field: pros.Competition;
 
-armRatio: float = 84.0 / 36.0;
-wristRatio: float = 60.0 / 12.0;
-intakeEnabled: bool = false;
-intakeReversed: bool = false;
-clawClosed: bool = false;
-wristLeveling: bool = false;
+struct mState {
+    enabled, reverse bool
+}
+
+intakeState: mState = {enabled: false, reverse: false};
+
+intakeSpeed: float = 100;
+
 driveMultiplier: float = 0.25;
 
 func clamp(value, low, high float) float {
@@ -63,14 +63,14 @@ func stopDrive() {
 }
 
 func stopAll() {
-    stopDrive(); arm.Brake(); wrist.Brake(); intake.Brake(); auxiliary.Brake();
+    stopDrive(); armL.Brake(); armR.Brake(); intake.Brake(); toggler.Brake();
 }
 
-func drive(forward, strafe, turn, multiplier float) {
-    velocity(frontLeft, (forward + strafe + turn) * multiplier);
-    velocity(frontRight, (forward - strafe - turn) * multiplier);
-    velocity(backLeft, (forward - strafe + turn) * multiplier);
-    velocity(backRight, (forward + strafe - turn) * multiplier);
+func drive(forward, turn, multiplier float) {
+    velocity(frontLeft, (forward + turn) * multiplier);
+    velocity(frontRight, (forward - turn) * multiplier);
+    velocity(backLeft, (forward - turn) * multiplier);
+    velocity(backRight, (forward + turn) * multiplier);
 }
 
 func curve(axis pros.Analog) float {
@@ -82,11 +82,32 @@ func curve(axis pros.Analog) float {
 func pressed(button pros.Button) bool { return controller.Pressed(button); }
 func tapped(button pros.Button) bool { return controller.NewPress(button); }
 
-func setClaw(closed bool) { clawClosed = closed; claw.Set(closed); }
+func controlIntake(reverse bool) {
+    if (!intakeState.enabled) {
+        intakeState.enabled = true;
+        intakeState.reverse = reverse;
+         // velocity(motor, velocity) spins 'motor' at 'velocity' percent speed
+         // this call runs intake at intakeSpeed, and multiplies intakeSpeed by -1 if reverse is true
+        velocity(intake, intakeSpeed * (reverse ? -1 : 1));
+        return;
+    }
 
-func manualJointInput() bool {
-    return pressed(pros.Button.L1) || pressed(pros.Button.L2)
-        || pressed(pros.Button.Up) || pressed(pros.Button.Down);
+    if (intakeState.reverse == reverse) {
+        intakeState.enabled = false;
+        velocity(intake, 0);
+        return;
+    }
+    intakeState.reverse = reverse;
+    velocity(intake, intakeSpeed * (reverse ? -1 : 1));
+    return;
+}
+
+func intakeIn() {
+    controlIntake(false);
+}
+
+func intakeOut() {
+    controlIntake(true);
 }
 
 func atTarget(motor pros.Motor, target float) bool {
@@ -94,119 +115,11 @@ func atTarget(motor pros.Motor, target float) bool {
     return isFinite(position) && math.Abs(position - target) < 2.0;
 }
 
-// Pickup runs as a state machine so driving and cancellation remain responsive.
-struct PickupStep { armTarget, wristTarget float; pauseMs int; clawState int; }
-
-pickupSteps: [7]PickupStep = {
-    {0.0, 12.0, 125, 1}, // First step holds the arm at its current position.
-    {-300.0, 12.0, 0, -1},
-    {-200.0, 12.0, 0, 0},
-    {-200.0, -275.0, 125, -1},
-    {-200.0, -275.0, 125, 1},
-    {-200.0, 56.8, 125, -1},
-    {54.4, 56.8, 0, -1},
-};
-pickupStep: int = -1;
-pickupStarted: int = 0;
-pickupSettled: int = 0;
-pickupAtTarget: bool = false;
-pickupArmTarget: float = 0.0;
-
-func finishPickup() {
-    arm.Brake(); wrist.Brake(); pickupStep = -1;
-}
-
-func beginPickupStep(index int) {
-    pickupStep = index;
-    step := pickupSteps[index];
-    pickupArmTarget = index == 0 ? arm.Position() : step.armTarget;
-    if (step.clawState >= 0) setClaw(step.clawState != 0);
-    arm.MoveAbsolute(pickupArmTarget, percentToRpm(arm, 35.0));
-    wrist.MoveAbsolute(step.wristTarget, percentToRpm(wrist, 35.0));
-    pickupStarted = pros.Millis();
-    pickupAtTarget = false;
-}
-
-func updatePickup() {
-    if (pickupStep < 0) return;
-    now := pros.Millis();
-    if (manualJointInput() || now - pickupStarted >= 5000) { finishPickup(); return; }
-    step := pickupSteps[pickupStep];
-    if (!atTarget(arm, pickupArmTarget) || !atTarget(wrist, step.wristTarget)) {
-        pickupAtTarget = false;
-        return;
-    }
-    if (!pickupAtTarget) { pickupSettled = now; pickupAtTarget = true; }
-    if (now - pickupSettled < step.pauseMs) return;
-    if (pickupStep == 6) {
-        finishPickup();
-    } else {
-        beginPickupStep(pickupStep + 1);
-    }
-}
-
-func updateJoints() {
-    if (pickupStep >= 0) return;
-    armDirection := btoi(pressed(pros.Button.L1)) - btoi(pressed(pros.Button.L2));
-    if (armDirection != 0) {
-        velocity(arm, armDirection * 20.0);
-    } else {
-        arm.Brake();
-    }
-    up := pressed(pros.Button.Up);
-    down := pressed(pros.Button.Down);
-    if (up || down) wristLeveling = false;
-    if (wristLeveling) {
-        levelError := -arm.Position() / armRatio * wristRatio - wrist.Position();
-        if (!isFinite(levelError) || math.Abs(levelError) < 0.5) {
-            wrist.Brake();
-        } else {
-            velocity(wrist, clamp(levelError, -35.0, 35.0));
-        }
-    } else if (up != down) {
-        velocity(wrist, up ? 25.0 : -25.0);
-    } else {
-        wrist.Brake();
-    }
-}
-
-// Reset requests come from the GUI task and are handled here, in the
-// competition task, never concurrently with its joint commands. Cancel
-// pickup/leveling before changing their reference.
-func servicePositionReset() {
-    if (!extern.glados_take_reset_request()) return;
-    finishPickup();
-    wristLeveling = false;
-    armOk := arm.TarePosition();
-    wristOk := wrist.TarePosition();
-    arm.Brake(); wrist.Brake();
-    extern.glados_set_reset_result((armOk && wristOk ? 1 : -1)->i32);
-}
-
 func autonomousActive() bool { return !field.IsDisabled() && field.IsAutonomous(); }
-
-func runToggleAutonomous() bool {
-    if (!autonomousActive()) return false;
-    target := auxiliary.Position() + 120.0;
-    auxiliary.MoveAbsolute(target, percentToRpm(auxiliary, 100.0));
-    start := pros.Millis();
-    for (;;) {
-        if (atTarget(auxiliary, target)) break;
-        servicePositionReset();
-        if (!autonomousActive() || pros.Millis() - start >= 3000) {
-            auxiliary.Brake();
-            return false;
-        }
-        pros.Delay(10);
-    }
-    auxiliary.Brake();
-    return true;
-}
 
 func waitWhileDisabled() {
     for (;;) {
         if (!field.IsDisabled()) break;
-        servicePositionReset();
         pros.Delay(10);
     }
 }
@@ -222,28 +135,22 @@ func runInitialize() {
     configure(frontRight, pros.Gearset.Green, pros.BrakeMode.Brake);
     configure(backLeft, pros.Gearset.Green, pros.BrakeMode.Brake);
     configure(backRight, pros.Gearset.Green, pros.BrakeMode.Brake);
-    configure(arm, pros.Gearset.Red, pros.BrakeMode.Hold);
-    configure(wrist, pros.Gearset.Green, pros.BrakeMode.Hold);
+    configure(armL, pros.Gearset.Red, pros.BrakeMode.Hold);
+    configure(armR, pros.Gearset.Red, pros.BrakeMode.Hold);
     configure(intake, pros.Gearset.Green, pros.BrakeMode.Coast);
-    configure(auxiliary, pros.Gearset.Green, pros.BrakeMode.Coast);
-    arm.SetCurrentLimit(2500); wrist.SetCurrentLimit(2500);
-    claw = pros.NewPneumatic(clawPort, false);
-    // Start with the arm straight down and the claw horizontal.
-    arm.TarePosition(); wrist.TarePosition();
+    configure(toggler, pros.Gearset.Green, pros.BrakeMode.Coast);
     stopAll();
-    extern.glados_gui_start(arm.Port()->i8, wrist.Port()->i8);
+    extern.glados_gui_start();
 }
 
 func runDisabled() {
     stopAll();
-    pickupStep = -1;
-    intakeEnabled = false;
-    wristLeveling = false;
     waitWhileDisabled();
 }
 
 func autonomousRoutine() {
     stopAll();
+    /*
     pickupStep = -1;
     // Snapshot the selection so a screen tap cannot change a running routine.
     red := extern.glados_selected_team() == 0;
@@ -255,48 +162,51 @@ func autonomousRoutine() {
         servicePositionReset();
         pros.Delay(10);
     }
+    */
     stopDrive();
 }
 
 // automomnus (this is correct spelling do not change)
 func runAutonomous() {
-    servicePositionReset();
     autonomousRoutine();
     for (;;) {
         if (!autonomousActive()) break;
-        servicePositionReset();
         pros.Delay(10);
     }
 }
 
+armVelocity: float = 100;
+
+func controlArm() {
+    up, down := pressed(pros.Button.R1), pressed(pros.Button.R2);
+    if ((btoi(up) ^ btoi(down)) == 0) {
+        // both or none are pressed
+        armL.Brake(); armR.Brake();
+    }
+
+    if (up) {
+        velocity(armL, armVelocity);
+        velocity(armR, armVelocity);
+    } else {
+        velocity(armL, -armVelocity);
+        velocity(armR, -armVelocity);
+    }
+}
+
+func runToggler() {
+    toggler.MoveRelative(180, 200);
+}
+
 func runOpcontrol() {
     stopAll();
-    pickupStep = -1;
-    intakeEnabled = false;
-    intakeReversed = false;
-    wristLeveling = false;
     for (;;) {
         if (field.IsDisabled() || field.IsAutonomous()) break;
-        servicePositionReset();
-        if (tapped(pros.Button.A)) { intakeEnabled = !intakeEnabled; intakeReversed = false; }
-        if (tapped(pros.Button.B) && intakeEnabled) intakeReversed = !intakeReversed;
-        if (intakeEnabled) {
-            velocity(intake, intakeReversed ? -100.0 : 100.0);
-        } else {
-            intake.Brake();
-        }
+        if (tapped(pros.Button.R1)) intakeIn();
+        if (tapped(pros.Button.R2)) intakeOut();
         if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
-        if (tapped(pros.Button.R2)) auxiliary.MoveRelative(120.0, percentToRpm(auxiliary, 100.0));
-        if (tapped(pros.Button.R1) && pickupStep < 0) setClaw(!clawClosed);
-        if (tapped(pros.Button.Right) && pickupStep < 0) wristLeveling = !wristLeveling;
-        if (tapped(pros.Button.Left) && pickupStep < 0 && !manualJointInput()) {
-            wristLeveling = false;
-            beginPickupStep(0);
-        }
-        updatePickup();
-        updateJoints();
-        drive(curve(pros.Analog.LeftY), curve(pros.Analog.LeftX),
-              curve(pros.Analog.RightX), driveMultiplier);
+        controlArm();
+        if (tapped(pros.Button.A)) runToggler();
+        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), driveMultiplier);
         pros.Delay(10);
     }
     stopAll();

@@ -131,9 +131,7 @@ void screenTask() {
 } // namespace
 
 extern "C" {
-void glados_gui_start(std::int8_t arm_port, std::int8_t wrist_port) {
-    armPort = arm_port;
-    wristPort = wrist_port;
+void glados_gui_start() {
     static pros::Task gui(screenTask, "Brain interface");
 }
 std::int32_t glados_selected_team(void) { return selectedTeam.load() == Team::Red ? 0 : 1; }
