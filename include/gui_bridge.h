@@ -18,17 +18,14 @@
 extern "C" {
 #endif
 
-/** Start the GUI task once. */
-void glados_gui_start();
+/** Start the GUI task once. Ports are signed smart ports for the debug page. */
+void glados_gui_start(int8_t front_left_port, int8_t front_right_port,
+                      int8_t back_left_port, int8_t back_right_port,
+                      int8_t arm_l_port, int8_t arm_r_port,
+                      int8_t intake_port, int8_t toggler_port);
 
 /** The team chosen on the screen: 0 = Red, 1 = Blue. */
 int32_t glados_selected_team(void);
-
-/** Returns true once for each "Reset Positions" tap, clearing the request. */
-bool glados_take_reset_request(void);
-
-/** Report a reset outcome to the debug page: 1 = success, -1 = device error. */
-void glados_set_reset_result(int32_t result);
 
 #ifdef __cplusplus
 }

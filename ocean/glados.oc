@@ -10,10 +10,11 @@ import "math";
 import "github.com/junglehornet/ocean-v5/pros";
 
 // C bridge implemented in src/gui.cpp (declared in include/gui_bridge.h).
-extern void glados_gui_start();
+extern void glados_gui_start(
+    i8 front_left, i8 front_right, i8 back_left, i8 back_right,
+    i8 arm_l, i8 arm_r, i8 intake, i8 toggler
+);
 extern i32 glados_selected_team();
-extern bool glados_take_reset_request();
-extern void glados_set_reset_result(i32 result);
 
 // Signed ports preserve the VEX project's reversals. Arm: red; all others: green.
 // Constructing a Motor only records the port; initialize() configures them.
@@ -44,8 +45,6 @@ func clamp(value, low, high float) float {
     return value;
 }
 
-func isFinite(value float) bool { return !math.IsNaN(value) && !math.IsInf(value, 0); }
-
 func btoi(value bool) int { return value ? 1 : 0; }
 
 // Both velocity and position commands take RPM. Scale by the configured cartridge.
@@ -64,13 +63,14 @@ func stopDrive() {
 
 func stopAll() {
     stopDrive(); armL.Brake(); armR.Brake(); intake.Brake(); toggler.Brake();
+    intakeState = {false, false};
 }
 
 func drive(forward, turn, multiplier float) {
     velocity(frontLeft, (forward + turn) * multiplier);
     velocity(frontRight, (forward - turn) * multiplier);
-    velocity(backLeft, (forward - turn) * multiplier);
-    velocity(backRight, (forward + turn) * multiplier);
+    velocity(backLeft, (forward + turn) * multiplier);
+    velocity(backRight, (forward - turn) * multiplier);
 }
 
 func curve(axis pros.Analog) float {
@@ -110,11 +110,6 @@ func intakeOut() {
     controlIntake(true);
 }
 
-func atTarget(motor pros.Motor, target float) bool {
-    position := motor.Position();
-    return isFinite(position) && math.Abs(position - target) < 2.0;
-}
-
 func autonomousActive() bool { return !field.IsDisabled() && field.IsAutonomous(); }
 
 func waitWhileDisabled() {
@@ -140,7 +135,12 @@ func runInitialize() {
     configure(intake, pros.Gearset.Green, pros.BrakeMode.Coast);
     configure(toggler, pros.Gearset.Green, pros.BrakeMode.Coast);
     stopAll();
-    extern.glados_gui_start();
+    extern.glados_gui_start(
+        frontLeft.Port()->i8, frontRight.Port()->i8,
+        backLeft.Port()->i8, backRight.Port()->i8,
+        armL.Port()->i8, armR.Port()->i8,
+        intake.Port()->i8, toggler.Port()->i8
+    );
 }
 
 func runDisabled() {
@@ -182,6 +182,7 @@ func controlArm() {
     if ((btoi(up) ^ btoi(down)) == 0) {
         // both or none are pressed
         armL.Brake(); armR.Brake();
+        return;
     }
 
     if (up) {

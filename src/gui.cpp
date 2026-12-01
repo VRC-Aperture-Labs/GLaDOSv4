@@ -4,6 +4,7 @@
 // atomics shared between the GUI task and the competition task.
 #include "main.h"
 #include "gui_bridge.h"
+#include <array>
 #include <atomic>
 #include <cmath>
 
@@ -11,13 +12,12 @@ namespace {
 enum class Team { Red, Blue };
 std::atomic<Team> selectedTeam{Team::Red};
 
-// Reset requests are handled by the competition task (in Ocean), never
-// concurrently with its joint commands.
-std::atomic<bool> resetRequested{false};
-std::atomic<int> resetResult{0}; // 0 = idle, 1 = success, -1 = device error
-
 // Set once by glados_gui_start before the GUI task starts.
-std::int8_t armPort = 0, wristPort = 0;
+constexpr std::size_t kMotorCount = 8;
+constexpr std::array<const char*, kMotorCount> kMotorLabels = {
+    "FL", "FR", "BL", "BR", "ARM L", "ARM R", "INTAKE", "TOGGLER"
+};
+std::array<std::int8_t, kMotorCount> motorPorts{};
 
 namespace ui {
 constexpr std::uint32_t background = 0x000000, panel = 0x1D2939;
@@ -27,7 +27,12 @@ struct Rect {
     bool contains(int px, int py) const { return px >= x && px < x+w && py >= y && py < y+h; }
 };
 constexpr Rect teamButton{24, 90, 208, 96}, debugButton{248, 90, 208, 96};
-constexpr Rect backButton{370, 12, 86, 36}, resetButton{24, 166, 432, 44};
+constexpr Rect backButton{370, 12, 86, 36};
+constexpr Rect motorCard(std::size_t index) {
+    const int col = static_cast<int>(index / 4);
+    const int row = static_cast<int>(index % 4);
+    return {24 + col * 222, 56 + row * 46, 210, 38};
+}
 void rounded(Rect r, std::uint32_t color, int radius = 10) {
     pros::screen::set_pen(color);
     pros::screen::fill_rect(r.x+radius, r.y, r.x+r.w-radius-1, r.y+r.h-1);
@@ -55,16 +60,15 @@ void draw(bool debug, int held) {
     pros::screen::set_eraser(background);
     pros::screen::erase();
     label(24, 16, "GLaDOS", accent);
-    label(108, 16, debug ? "/ DEBUG" : "/ CONTROL", muted);
+    label(108, 16, debug ? "/ DEBUG (deg)" : "/ CONTROL", muted);
     if (debug) {
         button(backButton, panel, held == 3);
         label(383, 22, "< Back", white, panel);
-        rounded({24, 62, 208, 90}, panel);
-        rounded({248, 62, 208, 90}, panel);
-        label(40, 74, "ARM / deg", muted, panel);
-        label(264, 74, "WRIST / deg", muted, panel);
-        button(resetButton, 0x236F76, held == 4);
-        label(160, 180, "Reset Positions", white, held == 4 ? panel : 0x236F76);
+        for (std::size_t i = 0; i < kMotorCount; ++i) {
+            const Rect card = motorCard(i);
+            rounded(card, panel, 8);
+            label(card.x + 12, card.y + 11, kMotorLabels[i], muted, panel);
+        }
     } else {
         label(24, 56, "Choose your team", muted);
         const bool red = selectedTeam.load() == Team::Red;
@@ -79,25 +83,19 @@ void draw(bool debug, int held) {
     }
 }
 void readings() {
-    pros::screen::set_pen(panel);
-    pros::screen::fill_rect(36, 100, 220, 140);
-    pros::screen::fill_rect(260, 100, 444, 140);
-    for (int i = 0; i < 2; ++i) {
+    for (std::size_t i = 0; i < kMotorCount; ++i) {
+        const Rect card = motorCard(i);
+        pros::screen::set_pen(panel);
+        pros::screen::fill_rect(card.x + 96, card.y + 6, card.x + card.w - 10, card.y + card.h - 6);
         // Read through the C API: Ocean owns the motor configuration, and the
         // GUI task must not call into Ocean.
-        const double value = pros::c::motor_get_position(i == 0 ? armPort : wristPort);
-        if (std::isfinite(value)) text(pros::E_TEXT_LARGE, 40 + i*224, 108, white, panel, "%.1f", value);
-        else text(pros::E_TEXT_LARGE, 40 + i*224, 108, white, panel, "--");
+        const double value = pros::c::motor_get_position(motorPorts[i]);
+        if (std::isfinite(value)) text(pros::E_TEXT_MEDIUM, card.x + 98, card.y + 11, white, panel, "%.1f", value);
+        else text(pros::E_TEXT_MEDIUM, card.x + 98, card.y + 11, white, panel, "--");
     }
-    pros::screen::set_pen(background);
-    pros::screen::fill_rect(24, 215, 479, 238);
-    const int result = resetResult.load();
-    label(24, 218, resetRequested.load() ? "Resetting..." : result == 1 ? "Positions reset to zero." :
-          result == -1 ? "Reset failed: check motor connections." : "Reset uses the current pose as zero.",
-          result == -1 ? 0xFF8C99 : muted);
 }
 int hit(bool debug, int x, int y) {
-    if (debug) return backButton.contains(x,y) ? 3 : resetButton.contains(x,y) ? 4 : 0;
+    if (debug) return backButton.contains(x,y) ? 3 : 0;
     return teamButton.contains(x,y) ? 1 : debugButton.contains(x,y) ? 2 : 0;
 }
 } // namespace ui
@@ -118,7 +116,6 @@ void screenTask() {
                 if (held == 1) selectedTeam.store(selectedTeam.load() == Team::Red ? Team::Blue : Team::Red);
                 if (held == 2) debug = true;
                 if (held == 3) debug = false;
-                if (held == 4) { resetResult.store(0); resetRequested.store(true); }
             }
             held = 0;
             ui::draw(debug, held);
@@ -131,10 +128,15 @@ void screenTask() {
 } // namespace
 
 extern "C" {
-void glados_gui_start() {
+void glados_gui_start(std::int8_t front_left_port, std::int8_t front_right_port,
+                      std::int8_t back_left_port, std::int8_t back_right_port,
+                      std::int8_t arm_l_port, std::int8_t arm_r_port,
+                      std::int8_t intake_port, std::int8_t toggler_port) {
+    motorPorts = {
+        front_left_port, front_right_port, back_left_port, back_right_port,
+        arm_l_port, arm_r_port, intake_port, toggler_port
+    };
     static pros::Task gui(screenTask, "Brain interface");
 }
 std::int32_t glados_selected_team(void) { return selectedTeam.load() == Team::Red ? 0 : 1; }
-bool glados_take_reset_request(void) { return resetRequested.exchange(false); }
-void glados_set_reset_result(std::int32_t result) { resetResult.store(result); }
 }
