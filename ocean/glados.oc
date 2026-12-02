@@ -18,14 +18,16 @@ extern i32 glados_selected_team();
 
 // Signed ports preserve the VEX project's reversals. Arm: red; all others: green.
 // Constructing a Motor only records the port; initialize() configures them.
-frontLeft: pros.Motor = pros.NewMotor(2);
-frontRight: pros.Motor = pros.NewMotor(3);
+frontLeft: pros.Motor = pros.NewMotor(3);
+frontRight: pros.Motor = pros.NewMotor(-13);
+middleLeft: pros.Motor = pros.NewMotor(2);
+middleRight: pros.Motor = pros.NewMotor(-12);
 backLeft: pros.Motor = pros.NewMotor(1);
-backRight: pros.Motor = pros.NewMotor(4);
-intake: pros.Motor = pros.NewMotor(10);
-armL: pros.Motor = pros.NewMotor(-12);
-armR: pros.Motor = pros.NewMotor(11);
-toggler: pros.Motor = pros.NewMotor(-5);
+backRight: pros.Motor = pros.NewMotor(-11);
+intake: pros.Motor = pros.NewMotor(4);
+armL: pros.Motor = pros.NewMotor(-14);
+armR: pros.Motor = pros.NewMotor(5);
+toggler: pros.Motor = pros.NewMotor(-15);
 controller: pros.Controller = pros.Master();
 field: pros.Competition;
 
@@ -69,6 +71,8 @@ func stopAll() {
 func drive(forward, turn, multiplier float) {
     velocity(frontLeft, (forward + turn) * multiplier);
     velocity(frontRight, (forward - turn) * multiplier);
+    velocity(middleLeft, (forward + turn) * multiplier);
+    velocity(middleRight, (forward - turn) * multiplier);
     velocity(backLeft, (forward + turn) * multiplier);
     velocity(backRight, (forward - turn) * multiplier);
 }
