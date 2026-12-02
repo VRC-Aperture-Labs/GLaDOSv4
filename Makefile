@@ -63,7 +63,10 @@ OCEAN         ?= ocean
 OCEAN_CLANG   ?= clang
 OCEAN_DIR     := $(ROOT)/ocean
 OCEAN_V5      ?= $(ROOT)/../ocean-v5
-OCEAN_RUNTIME ?= $(ROOT)/../ocean/compiler/runtime/core.c
+# Vendored copy of compiler/runtime/core.c from the Ocean compiler, taken at
+# commit 03733cf (v0.3.0). It must match the installed compiler: recopy it
+# after upgrading ocean.
+OCEAN_RUNTIME ?= $(OCEAN_DIR)/runtime/core.c
 # Recursive (=) so it picks up MFLAGS from common.mk: the object must use the
 # same CPU, FPU, float ABI (hard on PROS 4.2) and Thumb mode as PROS.
 OCEAN_ARCH     = --target=armv7a-none-eabi $(filter -mcpu=% -mfpu=% -mfloat-abi=% -mthumb,$(MFLAGS))
