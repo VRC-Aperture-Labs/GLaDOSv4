@@ -77,8 +77,9 @@ func drive(forward, turn, multiplier float) {
     velocity(backRight, (forward - turn) * multiplier);
 }
 
+// apply the function 10^(x/50) with a deadzone of 2.5 to the controller joystick
 func curve(axis pros.Analog) float {
-    x := controller.Analog(axis) * 100.0 / 127.0;
+    x := controller.Analog(axis) * 100.0 / 127.0; // scale x as -100 to 100
     if (math.Abs(x) < 2.5) return 0.0;
     return math.Copysign(math.Pow(10.0, math.Abs(x) / 50.0), x);
 }
@@ -204,14 +205,14 @@ func runToggler() {
 
 func runOpcontrol() {
     stopAll();
-    for (;;) {
+    for (true) {
         if (field.IsDisabled() || field.IsAutonomous()) break;
         if (tapped(pros.Button.R1)) intakeIn();
         if (tapped(pros.Button.R2)) intakeOut();
-        if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
+        //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
-        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), driveMultiplier);
+        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), 1);
         pros.Delay(10);
     }
     stopAll();

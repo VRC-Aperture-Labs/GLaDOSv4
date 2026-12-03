@@ -35,7 +35,7 @@ pros::Controller controller{pros::E_CONTROLLER_MASTER};
 
 enum class IntakeDirection { Stopped, In, Out };
 IntakeDirection intakeDirection = IntakeDirection::Stopped;
-double driveMultiplier = 0.25;
+double driveMultiplier = 1.0;
 
 std::int32_t percentToRpm(const pros::Motor& motor, double percent) {
     double maxRpm;
@@ -168,9 +168,11 @@ void opcontrol() {
         if (tapped(pros::E_CONTROLLER_DIGITAL_R2)) {
             controlIntake(IntakeDirection::Out);
         }
+        /*
         if (tapped(pros::E_CONTROLLER_DIGITAL_Y)) {
             driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         }
+        */
         controlArm();
         if (tapped(pros::E_CONTROLLER_DIGITAL_A)) {
             toggler.move_relative(180, 200);
