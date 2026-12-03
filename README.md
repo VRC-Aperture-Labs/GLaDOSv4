@@ -1,19 +1,19 @@
-# GLaDOSv4 — PROS + Ocean
+# GLaDOSv4
 
-Port of GLaDOSv3 for the existing PROS 4.2.2 project. Open this directory
-(the one containing `project.pros`) in VS Code / PROS. Build with `pros make`
+GLaDOS robot code, written in PROS 4.2.2. Open this directory
+(the one containing `project.pros`) and build with `pros make`
 or `make` using a complete PROS ARM C++ toolchain plus Ocean and Clang (see
 "Toolchain and validation"), then upload through PROS.
 
 ## Code layout
 
 The robot logic is written in [Ocean](https://ocean-lang.dev) using the
-[ocean-v5](../ocean-v5) PROS bindings. The brain-screen GUI stays in C++.
+[ocean-v5](https://github.com/junglehornet/ocean-v5) PROS bindings. The brain-screen GUI stays in C++.
 
 | File | Language | Contents |
 | --- | --- | --- |
 | `ocean/glados.oc` | Ocean | Motors, drive, controls, pickup state machine, wrist leveling, autonomous, and the PROS entry points (`initialize`, `autonomous`, `opcontrol`, ...) |
-| `ocean/ocean.mod` | — | Ocean module; points `ocean-v5` at `../../ocean-v5` |
+| `ocean/ocean.mod` | — | Ocean module; requires `https://github.com/junglehornet/ocean-v5` |
 | `src/gui.cpp` | C++ | `pros::screen` GUI, its PROS task, and the atomics it shares with the robot logic |
 | `include/gui_bridge.h` | C | The four functions Ocean calls to talk to the GUI |
 
@@ -29,6 +29,7 @@ These parts stay in C++:
   `glados_set_reset_result`. Ocean starts the GUI with
   `glados_gui_start(armPort, wristPort)`, so the motor ports are defined in one
   place. The GUI's debug page reads those two motors through the PROS C API.
+- **The C++ translation** A translation of the Ocean code to C++ is kept in src/main.cpp.d
 
 ## Brain screen and autonomous
 
@@ -39,60 +40,7 @@ button does not repeat. The selector remains available in every competition
 mode. The team is sampled at autonomous start; changes during a run apply to
 the next run. Restarting the program resets the selection to Red.
 
-**Debug** opens live arm/wrist encoder readings in degrees, with **Back** and
-**Reset Positions** buttons. Reset cancels pickup and wrist leveling, stops the
-joints, and sets both encoder positions to zero at the current physical pose.
-It does not move the joints to the startup pose. Set the arm straight down and
-the claw horizontal before resetting if you want to preserve the original
-pickup and leveling calibration. Held controller input can resume joint motion.
-The page reports reset success or a motor connection error.
-
-Autonomous advances the auxiliary motor 120 degrees once for Blue, twice for
-Red, then drives forward at 25% for 1.5 seconds, as in v3.
-
-## Hardware and controls
-
-The arm uses a red 36:1 (100 RPM) cartridge. All other motors use green
-18:1 (200 RPM) cartridges. All encoders use degrees. Velocity percentages
-are scaled by each motor's configured cartridge for both velocity and position
-commands: manual arm control is +/-20 RPM (20%), and arm pickup is 35 RPM
-(35%). Wrist pickup remains 70 RPM (35%).
-Negative ports mean reversed motors.
-
-| Device | Port |
-| --- | --- |
-| Front left / right drive | 2 / -3 |
-| Back left / right drive | 1 / -4 |
-| Intake | 10 |
-| Arm | -12 |
-| Wrist | 11 |
-| Auxiliary | -5 |
-| Claw solenoid | Brain ADI H |
-
-| Control | Action |
-| --- | --- |
-| Left stick Y / X | Forward / strafe |
-| Right stick X | Rotate |
-| Y | Drive multiplier 25% / 75% |
-| A | Intake on / off |
-| B | Reverse enabled intake |
-| L1 / L2 | Arm up / down at 20% |
-| Up / Down | Wrist at +/-25%; cancels leveling |
-| R1 | Toggle claw |
-| R2 | Advance auxiliary 120 degrees |
-| Right | Toggle wrist leveling |
-| Left | Pickup from intake |
-
-Start with the **arm straight down and claw horizontal**: startup zeroes both
-encoders. Joint ratios, pickup targets, and leveling gain/speed match v3.
-
-Pickup runs without blocking driver control. Manual arm/wrist input cancels
-pickup; any pickup step exceeding five seconds also cancels and holds the
-joints. Autonomous auxiliary movement has a three-second timeout. Disabling
-stops motors and clears transient pickup/intake/leveling state. PROS competition
-callbacks replace VEX event callbacks. Joystick values are converted from
-PROS's +/-127 range before applying the original exponential drive curve, and
-motor velocity percentages are converted to RPM.
+**Debug** opens motor encoder readings in degrees, with a **Back** button.
 
 ## Toolchain and validation
 
@@ -134,7 +82,7 @@ Validated so far:
       commands front-left / front-right / back-left / back-right = 0 / 100 / 0 /
       100 RPM, matching the original C++ formulas.
 
-To run it in the simulator:
+To run it in the simulator, first clone [vexide/vex-v5-qemu](https://github.com/vexide/vex-v5-qemu) into a sibling directory then run:
 
 ```sh
 cd ../vex-v5-qemu
@@ -146,19 +94,3 @@ Add `--gdb` to start paused with a GDB server on port 1234. Then:
 ```sh
 gdb -ex 'file bin/monolith.elf' -ex 'target remote :1234'
 ```
-
-Not yet validated: running on the robot. The simulator stubs all devices: motors
-read as unplugged, the controller is idle, and the competition state is always
-driver control. So physical motor direction, joint calibration, touchscreen
-response and competition operation still need checking on the robot. The bundled
-PROS headers emit LLEMU deprecation warnings; this project's GUI uses
-`pros::screen` and doesn't need LLEMU or LVGL.
-
-## Upload file-error workaround
-
-`USE_PACKAGE:=0` selects a single program binary. This bypasses the cached
-PROS library lookup that returned `0xD3` for the reported `0x19` metadata query.
-A clean build and link of `bin/monolith.bin` passed; upload to the brain still
-needs verification. Use the usual PROS Upload command from this project.
-Uploads transfer the complete program rather than an incremental hot package.
-To restore hot/cold packaging later, set `USE_PACKAGE:=1` and clean/rebuild.
