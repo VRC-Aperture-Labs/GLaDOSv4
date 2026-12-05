@@ -73,7 +73,7 @@ func stopAll() {
 }
 
 func drive(forward, turn, multiplier float) {
-    turn /= 2; // make turning half as fast so the bot is more controllable
+    turn *= 0.75; // make turning slower so the bot is more controllable
     velocity(frontLeft, (forward + turn) * multiplier);
     velocity(frontRight, (forward - turn) * multiplier);
     velocity(middleLeft, (forward + turn) * multiplier);
