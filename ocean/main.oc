@@ -100,14 +100,19 @@ func curve(axis pros.Analog) float {
 }
 */
 
-// applies the function y = 95 * (e^(0.07x) - 1) / (e^7 - 1) + 5 with a deadzone of 2.5
+// applies the function y = 10 + 15/(1 + e^(-0.25(x-35))) + 75/(1 + e^(-0.6(x-85))) with a deadzone of 2.5
 func curve(axis pros.Analog) float {
     e := math.E;
-    k := 0.07;
 
-    x := controller.Analog(axis) * 100.0 / 127.0; // scale x as -100 to 100
+    x := controller.Analog(axis) * 100.0 / 127.0; // Scale x to [-100, 100]
     if (math.Abs(x) < 2.5) return 0.0;
-    y := 95 * (math.Pow(e, k * math.Abs(x)) - 1) / (math.Pow(e, 100 * k) - 1) + 5;
+
+    a := math.Abs(x);
+
+    y := 10.0
+        + 15.0 / (1.0 + math.Pow(e, -0.25 * (a - 35.0)))
+        + 75.0 / (1.0 + math.Pow(e, -0.6 * (a - 85.0)));
+
     return math.Copysign(y, x);
 }
 
