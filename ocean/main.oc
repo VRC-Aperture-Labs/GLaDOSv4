@@ -38,7 +38,7 @@ field: pros.Competition;
 
 intakeSpeed: float = 100;
 driveMultiplier: float = 1.0;
-armVelocity: float = 100;
+armVelocity: float = 50;
 
 struct mState {
     enabled, reverse bool
