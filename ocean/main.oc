@@ -210,6 +210,15 @@ func controlArm() {
     }
 }
 
+// move the arm to the correct height for match loading
+func moveArmToLoadHeight() {
+    armHeight := 72.5;
+     // IMPORTANT NOTE: armVelocity is a percent.
+     // it is only able to be passed directly here because arm motors are red cartridges (100rpm max speed)
+    armL.MoveAbsolute(armHeight, armVelocity->int);
+    armR.MoveAbsolute(armHeight, armVelocity->int);
+}
+
 func runToggler() {
     toggler.MoveRelative(180, 200);
 }
@@ -222,6 +231,7 @@ func runToggler() {
  * - Left bumpers (L1, L2): intake control (in, out)
  * - A button: run toggler for 180 degrees
  * - Down button: toggle slow mode
+ * - Up button: move arm to match loading height
  */
 func runOpcontrol() {
     stopAll();
@@ -230,6 +240,7 @@ func runOpcontrol() {
         if (tapped(pros.Button.L1)) intakeIn();
         if (tapped(pros.Button.L2)) intakeOut();
         if (tapped(pros.Button.Down)) toggleSlow();
+        if (tapped(pros.Button.Up)) moveArmToLoadHeight();
         //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
