@@ -17,12 +17,12 @@ extern void glados_gui_start(
 extern i32 glados_selected_team();
 
 // Negative means reversed
-frontLeft: pros.Motor = pros.NewMotor(-3);
-frontRight: pros.Motor = pros.NewMotor(13);
-middleLeft: pros.Motor = pros.NewMotor(-2);
-middleRight: pros.Motor = pros.NewMotor(12);
-backLeft: pros.Motor = pros.NewMotor(-1);
-backRight: pros.Motor = pros.NewMotor(11);
+frontLeft: pros.Motor = pros.NewMotor(13);
+frontRight: pros.Motor = pros.NewMotor(-3);
+middleLeft: pros.Motor = pros.NewMotor(12);
+middleRight: pros.Motor = pros.NewMotor(-2);
+backLeft: pros.Motor = pros.NewMotor(11);
+backRight: pros.Motor = pros.NewMotor(-1);
 intake: pros.Motor = pros.NewMotor(-5);
 armL: pros.Motor = pros.NewMotor(-14);
 armR: pros.Motor = pros.NewMotor(4);
