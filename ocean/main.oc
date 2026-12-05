@@ -90,16 +90,6 @@ func toggleSlow() bool {
     return !isSlow;
 }
 
-// legacy curve function
-// apply the function 10^(x/50) with a deadzone of 2.5 to the controller joystick
-/*
-func curve(axis pros.Analog) float {
-    x := controller.Analog(axis) * 100.0 / 127.0; // scale x as -100 to 100
-    if (math.Abs(x) < 2.5) return 0.0;
-    return math.Copysign(math.Pow(10.0, math.Abs(x) / 50.0), x);
-}
-*/
-
 // applies the function y = 10 + 15/(1 + e^(-0.25(x-35))) + 75/(1 + e^(-0.6(x-85))) with a deadzone of 2.5
 func curve(axis pros.Analog) float {
     e := math.E;
