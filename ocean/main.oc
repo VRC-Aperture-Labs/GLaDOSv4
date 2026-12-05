@@ -9,12 +9,16 @@ package glados;
 import "math";
 import "github.com/junglehornet/ocean-v5/pros";
 
+/* ================ externs ================ */
+
 // C bridge implemented in src/gui.cpp (declared in include/gui_bridge.h).
 extern void glados_gui_start(
     i8 front_left, i8 front_right, i8 back_left, i8 back_right,
     i8 arm_l, i8 arm_r, i8 intake, i8 toggler
 );
 extern i32 glados_selected_team();
+
+/* ================ devices ================ */
 
 // Negative means reversed
 frontLeft: pros.Motor = pros.NewMotor(13);
@@ -30,15 +34,19 @@ toggler: pros.Motor = pros.NewMotor(-15);
 controller: pros.Controller = pros.Master();
 field: pros.Competition;
 
+/* ================ globals ================ */
+
+intakeSpeed: float = 100;
+driveMultiplier: float = 1.0;
+armVelocity: float = 100;
+
 struct mState {
     enabled, reverse bool
 }
 
 intakeState: mState = {enabled: false, reverse: false};
 
-intakeSpeed: float = 100;
-
-driveMultiplier: float = 1.0;
+/* ================ utils ================ */
 
 func clamp(value, low, high float) float {
     if (value < low) return low;
@@ -57,6 +65,8 @@ func percentToRpm(motor pros.Motor, percent float) int {
 }
 
 func velocity(motor pros.Motor, percent float) { motor.MoveVelocity(percentToRpm(motor, percent)); }
+
+/* ================ main code ================ */
 
 func stopDrive() {
     frontLeft.Brake();
@@ -182,8 +192,6 @@ func runDisabled() {
     stopAll();
     waitWhileDisabled();
 }
-
-armVelocity: float = 100;
 
 func controlArm() {
     up, down := pressed(pros.Button.R1), pressed(pros.Button.R2);
