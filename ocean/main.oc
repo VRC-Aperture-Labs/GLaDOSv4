@@ -16,17 +16,16 @@ extern void glados_gui_start(
 );
 extern i32 glados_selected_team();
 
-// Signed ports preserve the VEX project's reversals. Arm: red; all others: green.
-// Constructing a Motor only records the port; initialize() configures them.
+// Negative means reversed
 frontLeft: pros.Motor = pros.NewMotor(3);
 frontRight: pros.Motor = pros.NewMotor(-13);
 middleLeft: pros.Motor = pros.NewMotor(2);
 middleRight: pros.Motor = pros.NewMotor(-12);
 backLeft: pros.Motor = pros.NewMotor(1);
 backRight: pros.Motor = pros.NewMotor(-11);
-intake: pros.Motor = pros.NewMotor(4);
-armL: pros.Motor = pros.NewMotor(-14);
-armR: pros.Motor = pros.NewMotor(5);
+intake: pros.Motor = pros.NewMotor(5);
+armL: pros.Motor = pros.NewMotor(14);
+armR: pros.Motor = pros.NewMotor(4);
 toggler: pros.Motor = pros.NewMotor(-15);
 controller: pros.Controller = pros.Master();
 field: pros.Competition;
@@ -39,7 +38,7 @@ intakeState: mState = {enabled: false, reverse: false};
 
 intakeSpeed: float = 100;
 
-driveMultiplier: float = 0.25;
+driveMultiplier: float = 1.0;
 
 func clamp(value, low, high float) float {
     if (value < low) return low;
@@ -60,7 +59,12 @@ func percentToRpm(motor pros.Motor, percent float) int {
 func velocity(motor pros.Motor, percent float) { motor.MoveVelocity(percentToRpm(motor, percent)); }
 
 func stopDrive() {
-    frontLeft.Brake(); frontRight.Brake(); backLeft.Brake(); backRight.Brake();
+    frontLeft.Brake();
+    frontRight.Brake();
+    middleLeft.Brake();
+    middleRight.Brake();
+    backLeft.Brake();
+    backRight.Brake();
 }
 
 func stopAll() {
@@ -107,12 +111,20 @@ func controlIntake(reverse bool) {
     return;
 }
 
+// spin intake in the direction to pick objects up, or turn off the intake if it is already on and spinning in the pickup direction
 func intakeIn() {
     controlIntake(false);
 }
 
+// spin intake in the direction to spit objects out, or turn off the intake if it is already on and spinning in the expelling direction
 func intakeOut() {
     controlIntake(true);
+}
+
+// turn intake off no matter its current state
+func intakeOff() {
+    intakeState.enabled = false;
+    velocity(intake, 0);
 }
 
 func autonomousActive() bool { return !field.IsDisabled() && field.IsAutonomous(); }
@@ -153,33 +165,6 @@ func runDisabled() {
     waitWhileDisabled();
 }
 
-func autonomousRoutine() {
-    stopAll();
-    /*
-    pickupStep = -1;
-    // Snapshot the selection so a screen tap cannot change a running routine.
-    red := extern.glados_selected_team() == 0;
-    if (!runToggleAutonomous()) return;
-    if (red && !runToggleAutonomous()) return;
-    if (!autonomousActive()) return;
-    drive(25.0, 0.0, 0.0, 1.0);
-    for (elapsed := 0; elapsed < 1500 && autonomousActive(); elapsed += 10) {
-        servicePositionReset();
-        pros.Delay(10);
-    }
-    */
-    stopDrive();
-}
-
-// automomnus (this is correct spelling do not change)
-func runAutonomous() {
-    autonomousRoutine();
-    for (;;) {
-        if (!autonomousActive()) break;
-        pros.Delay(10);
-    }
-}
-
 armVelocity: float = 100;
 
 func controlArm() {
@@ -212,7 +197,7 @@ func runOpcontrol() {
         //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
-        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), 1);
+        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), driveMultiplier);
         pros.Delay(10);
     }
     stopAll();

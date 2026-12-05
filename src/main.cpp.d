@@ -1,3 +1,4 @@
+// C++ fallback for ocean/main.oc and ocean/auton.oc.
 #include "main.h"
 #include "gui_bridge.h"
 
@@ -12,9 +13,9 @@ constexpr std::int8_t middleLeftPort = 2;
 constexpr std::int8_t middleRightPort = -12;
 constexpr std::int8_t backLeftPort = 1;
 constexpr std::int8_t backRightPort = -11;
-constexpr std::int8_t intakePort = 4;
-constexpr std::int8_t armLeftPort = -14;
-constexpr std::int8_t armRightPort = 5;
+constexpr std::int8_t intakePort = 5;
+constexpr std::int8_t armLeftPort = 14;
+constexpr std::int8_t armRightPort = 4;
 constexpr std::int8_t togglerPort = -15;
 
 struct DrivePair {
@@ -35,7 +36,9 @@ pros::Controller controller{pros::E_CONTROLLER_MASTER};
 
 enum class IntakeDirection { Stopped, In, Out };
 IntakeDirection intakeDirection = IntakeDirection::Stopped;
-double driveMultiplier = 1.0;
+constexpr double intakeSpeed = 100.0;
+constexpr double armVelocity = 100.0;
+constexpr double driveMultiplier = 1.0;
 
 std::int32_t percentToRpm(const pros::Motor& motor, double percent) {
     double maxRpm;
@@ -68,9 +71,9 @@ void stopAll() {
     intakeDirection = IntakeDirection::Stopped;
 }
 
-void drive(double forward, double turn) {
-    const double left = (forward + turn) * driveMultiplier;
-    const double right = (forward - turn) * driveMultiplier;
+void drive(double forward, double turn, double multiplier) {
+    const double left = (forward + turn) * multiplier;
+    const double right = (forward - turn) * multiplier;
     for (const auto& pair : drivetrain) {
         velocity(pair.left, left);
         velocity(pair.right, right);
@@ -93,14 +96,18 @@ bool tapped(pros::controller_digital_e_t button) {
     return controller.get_digital_new_press(button) == 1;
 }
 
+void intakeOff() {
+    intakeDirection = IntakeDirection::Stopped;
+    velocity(intake, 0.0);
+}
+
 void controlIntake(IntakeDirection requested) {
     if (intakeDirection == requested) {
-        intakeDirection = IntakeDirection::Stopped;
-        velocity(intake, 0.0);
+        intakeOff();
         return;
     }
     intakeDirection = requested;
-    velocity(intake, requested == IntakeDirection::In ? 100.0 : -100.0);
+    velocity(intake, requested == IntakeDirection::In ? intakeSpeed : -intakeSpeed);
 }
 
 void controlArm() {
@@ -111,7 +118,7 @@ void controlArm() {
         armRight.brake();
         return;
     }
-    const double speed = up ? 100.0 : -100.0;
+    const double speed = up ? armVelocity : -armVelocity;
     velocity(armLeft, speed);
     velocity(armRight, speed);
 }
@@ -127,13 +134,60 @@ void configure(const pros::Motor& motor, pros::MotorGears gear, pros::MotorBrake
     motor.set_encoder_units(pros::MotorUnits::degrees);
     motor.set_brake_mode(brake);
 }
+
+void autonomousRoutine() {
+    constexpr double baseSpeed = 0.5;
+
+    stopAll();
+
+    // Drive toward the wall to pick up the cup and pin.
+    controlIntake(IntakeDirection::In);
+    drive(100, 0, baseSpeed);
+    pros::delay(500);
+    stopDrive();
+    pros::delay(250);
+    intakeOff();
+
+    // Back away from the wall and raise the arm.
+    drive(-100, 0, baseSpeed);
+    pros::delay(250);
+    stopDrive();
+    velocity(armLeft, armVelocity);
+    velocity(armRight, armVelocity);
+    pros::delay(250);
+    velocity(armLeft, 0);
+    velocity(armRight, 0);
+
+    // Turn around and pause.
+    drive(0, 100, baseSpeed);
+    pros::delay(750);
+    stopDrive();
+    pros::delay(5000);
+
+    // Raise the arm, drive forward, and deposit the pin.
+    velocity(armLeft, armVelocity);
+    velocity(armRight, armVelocity);
+    pros::delay(250);
+    velocity(armLeft, 0);
+    velocity(armRight, 0);
+    drive(100, 0, baseSpeed);
+    pros::delay(250);
+    velocity(armLeft, -armVelocity);
+    velocity(armRight, -armVelocity);
+    pros::delay(500);
+    velocity(armLeft, 0);
+    velocity(armRight, 0);
+
+    stopAll();
+}
 } // namespace
 
 void initialize() {
-    for (const auto& pair : drivetrain) {
-        configure(pair.left, pros::MotorGears::green, pros::MotorBrake::brake);
-        configure(pair.right, pros::MotorGears::green, pros::MotorBrake::brake);
-    }
+    const auto& [frontDrive, middleDrive, backDrive] = drivetrain;
+    configure(frontDrive.left, pros::MotorGears::green, pros::MotorBrake::brake);
+    configure(frontDrive.right, pros::MotorGears::green, pros::MotorBrake::brake);
+    configure(backDrive.left, pros::MotorGears::green, pros::MotorBrake::brake);
+    configure(backDrive.right, pros::MotorGears::green, pros::MotorBrake::brake);
     configure(armLeft, pros::MotorGears::red, pros::MotorBrake::hold);
     configure(armRight, pros::MotorGears::red, pros::MotorBrake::hold);
     configure(intake, pros::MotorGears::green, pros::MotorBrake::coast);
@@ -153,7 +207,7 @@ void competition_initialize() {
 }
 
 void autonomous() {
-    stopAll();
+    autonomousRoutine();
     while (!pros::competition::is_disabled() && pros::competition::is_autonomous()) {
         pros::delay(10);
     }
@@ -168,18 +222,13 @@ void opcontrol() {
         if (tapped(pros::E_CONTROLLER_DIGITAL_R2)) {
             controlIntake(IntakeDirection::Out);
         }
-        /*
-        if (tapped(pros::E_CONTROLLER_DIGITAL_Y)) {
-            driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
-        }
-        */
         controlArm();
         if (tapped(pros::E_CONTROLLER_DIGITAL_A)) {
             toggler.move_relative(180, 200);
         }
         const double forward = curve(pros::E_CONTROLLER_ANALOG_LEFT_Y);
         const double turn = curve(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-        drive(forward, turn);
+        drive(forward, turn, driveMultiplier);
         pros::delay(10);
     }
     stopAll();

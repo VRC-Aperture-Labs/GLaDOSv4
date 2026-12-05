@@ -1,0 +1,61 @@
+package glados;
+
+import "github.com/junglehornet/ocean-v5/pros";
+
+// automomnus (this is correct spelling do not change)
+func runAutonomous() {
+    autonomousRoutine();
+    for (;;) {
+        if (!autonomousActive()) break;
+        pros.Delay(10);
+    }
+}
+
+func autonomousRoutine() {
+    baseSpeed := 0.5;
+
+    stopAll();
+
+    // drive towards wall to pickup cup & pin
+    intakeIn();
+    drive(100, 0, baseSpeed);
+    pros.Delay(500);
+    stopDrive();
+    pros.Delay(250);
+    intakeOff();
+
+    // move back from wall and move arm up
+    drive(-100, 0, baseSpeed);
+    pros.Delay(250);
+    stopDrive();
+    velocity(armL, armVelocity);
+    velocity(armR, armVelocity);
+    pros.Delay(250);
+    velocity(armL, 0);
+    velocity(armR, 0);
+
+    // turn around
+    drive(0, 100, baseSpeed);
+    pros.Delay(750);
+    stopDrive();
+
+    // wait in order to build suspense
+    pros.Delay(5000);
+
+    // raise arm, drive forward and deposit pin
+    velocity(armL, armVelocity);
+    velocity(armR, armVelocity);
+    pros.Delay(250);
+    velocity(armL, 0);
+    velocity(armR, 0);
+    drive(100, 0, baseSpeed);
+    pros.Delay(250);
+    velocity(armL, -armVelocity);
+    velocity(armR, -armVelocity);
+    pros.Delay(500);
+    velocity(armL, 0);
+    velocity(armR, 0);
+
+    // make sure stuff is stopped at the end
+    stopAll();
+}
