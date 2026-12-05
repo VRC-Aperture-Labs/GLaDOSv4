@@ -188,12 +188,20 @@ func runToggler() {
     toggler.MoveRelative(180, 200);
 }
 
+/*
+ * OPERATOR CONTROLS:
+ * - Left stick forward/back: drive forward/back
+ * - Right stick left/right: drive left/right
+ * - Right bumpers (R1, R2): arm control (up, down)
+ * - Left bumpers (L1, L2): intake control (in, out)
+ * - A button: run toggler for 180 degrees
+ */
 func runOpcontrol() {
     stopAll();
     for (true) {
         if (field.IsDisabled() || field.IsAutonomous()) break;
-        if (tapped(pros.Button.R1)) intakeIn();
-        if (tapped(pros.Button.R2)) intakeOut();
+        if (tapped(pros.Button.L1)) intakeIn();
+        if (tapped(pros.Button.L2)) intakeOut();
         //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
