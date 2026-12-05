@@ -73,6 +73,7 @@ func stopAll() {
 }
 
 func drive(forward, turn, multiplier float) {
+    turn /= 2; // make turning half as fast so the bot is more controllable
     velocity(frontLeft, (forward + turn) * multiplier);
     velocity(frontRight, (forward - turn) * multiplier);
     velocity(middleLeft, (forward + turn) * multiplier);
@@ -81,11 +82,33 @@ func drive(forward, turn, multiplier float) {
     velocity(backRight, (forward - turn) * multiplier);
 }
 
+// toggle slow mode, where the robot is 50% slower
+// returns true if slowmode is now enabled, false if now disabled
+func toggleSlow() bool {
+    isSlow := driveMultiplier == 0.5;
+    driveMultiplier = isSlow ? 1 : 0.5;
+    return !isSlow;
+}
+
+// legacy curve function
 // apply the function 10^(x/50) with a deadzone of 2.5 to the controller joystick
+/*
 func curve(axis pros.Analog) float {
     x := controller.Analog(axis) * 100.0 / 127.0; // scale x as -100 to 100
     if (math.Abs(x) < 2.5) return 0.0;
     return math.Copysign(math.Pow(10.0, math.Abs(x) / 50.0), x);
+}
+*/
+
+// applies the function y = 95 * (e^(0.07x) - 1) / (e^7 - 1) + 5 with a deadzone of 2.5
+func curve(axis pros.Analog) float {
+    e := math.E;
+    k := 0.07;
+
+    x := controller.Analog(axis) * 100.0 / 127.0; // scale x as -100 to 100
+    if (math.Abs(x) < 2.5) return 0.0;
+    y := 95 * (math.Pow(e, k * math.Abs(x)) - 1) / (math.Pow(e, 100 * k) - 1) + 5;
+    return math.Copysign(y, x);
 }
 
 func pressed(button pros.Button) bool { return controller.Pressed(button); }
@@ -195,6 +218,7 @@ func runToggler() {
  * - Right bumpers (R1, R2): arm control (up, down)
  * - Left bumpers (L1, L2): intake control (in, out)
  * - A button: run toggler for 180 degrees
+ * - Down button: toggle slow mode
  */
 func runOpcontrol() {
     stopAll();
@@ -202,6 +226,7 @@ func runOpcontrol() {
         if (field.IsDisabled() || field.IsAutonomous()) break;
         if (tapped(pros.Button.L1)) intakeIn();
         if (tapped(pros.Button.L2)) intakeOut();
+        if (tapped(pros.Button.Down)) toggleSlow();
         //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
