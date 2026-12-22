@@ -1,22 +1,8 @@
-// GLaDOSv4 robot logic, ported from src/main.cpp to Ocean.
-//
-// The brain-screen GUI stays in C++ (src/gui.cpp): it runs in its own PROS
-// task, and Ocean code must only run in the competition task (see README).
-// The GUI owns the state it shares with this file and exposes it through the
-// small C bridge declared below.
+// GLaDOSv4 robot logic and brain-screen GUI in Ocean.
 package glados;
 
 import "math";
 import "github.com/junglehornet/ocean-v5/pros";
-
-/* ================ externs ================ */
-
-// C bridge implemented in src/gui.cpp (declared in include/gui_bridge.h).
-extern void glados_gui_start(
-    i8 front_left, i8 front_right, i8 back_left, i8 back_right,
-    i8 arm_l, i8 arm_r, i8 intake, i8 toggler
-);
-extern i32 glados_selected_team();
 
 /* ================ devices ================ */
 
@@ -160,6 +146,7 @@ func autonomousActive() bool { return !field.IsDisabled() && field.IsAutonomous(
 func waitWhileDisabled() {
     for (;;) {
         if (!field.IsDisabled()) break;
+        guiUpdate();
         pros.Delay(10);
     }
 }
@@ -180,12 +167,7 @@ func runInitialize() {
     configure(intake, pros.Gearset.Green, pros.BrakeMode.Coast);
     configure(toggler, pros.Gearset.Green, pros.BrakeMode.Coast);
     stopAll();
-    extern.glados_gui_start(
-        frontLeft.Port()->i8, frontRight.Port()->i8,
-        backLeft.Port()->i8, backRight.Port()->i8,
-        armL.Port()->i8, armR.Port()->i8,
-        intake.Port()->i8, toggler.Port()->i8
-    );
+    guiInit();
 }
 
 func runDisabled() {
@@ -245,6 +227,7 @@ func runOpcontrol() {
         controlArm();
         if (tapped(pros.Button.A)) runToggler();
         drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), driveMultiplier);
+        guiUpdate();
         pros.Delay(10);
     }
     stopAll();

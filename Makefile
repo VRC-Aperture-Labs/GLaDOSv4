@@ -55,23 +55,24 @@ $(BINDIR):
 	@mkdir -p "$@"
 
 # ---- Ocean -------------------------------------------------------------------
-# The robot logic is Ocean (ocean/), built into two objects that PROS links in:
+# The robot logic and GUI are Ocean (ocean/), built into three objects that PROS links in:
 #   bin/ocean.o          the robot package plus ocean-v5/pros, compiled from LLVM IR
+#   bin/ocean_shims.o    ARM C shims from ocean-v5/pros/shims.c
 #   bin/ocean_runtime.o  the Ocean runtime (allocation, arrays, panics)
 # Override paths on the command line, e.g. make OCEAN_V5=~/src/ocean-v5
 OCEAN         ?= ocean
 OCEAN_CLANG   ?= clang
 OCEAN_DIR     := $(ROOT)/ocean
-OCEAN_V5      ?= $(ROOT)/../ocean-v5
+OCEAN_V5      ?= $(firstword $(wildcard $(ROOT)/../ocean-v5 $(HOME)/.cache/ocean/modules/github.com/junglehornet/ocean-v5@latest))
 # Vendored copy of compiler/runtime/core.c from the Ocean compiler, taken at
-# commit 03733cf (v0.3.0). It must match the installed compiler: recopy it
+# commit 61b7672 (v0.9.3). It must match the installed compiler: recopy it
 # after upgrading ocean.
 OCEAN_RUNTIME ?= $(OCEAN_DIR)/runtime/core.c
 # Recursive (=) so it picks up MFLAGS from common.mk: the object must use the
 # same CPU, FPU, float ABI (hard on PROS 4.2) and Thumb mode as PROS.
 OCEAN_ARCH     = --target=armv7a-none-eabi $(filter -mcpu=% -mfpu=% -mfloat-abi=% -mthumb,$(MFLAGS))
 # Must be set before common.mk, which reads ELF_DEPS when it defines the link rules.
-ELF_DEPS      += $(BINDIR)/ocean.o $(BINDIR)/ocean_runtime.o
+ELF_DEPS      += $(BINDIR)/ocean.o $(BINDIR)/ocean_shims.o $(BINDIR)/ocean_runtime.o
 
 ################################################################################
 ################################################################################
@@ -79,7 +80,7 @@ ELF_DEPS      += $(BINDIR)/ocean.o $(BINDIR)/ocean_runtime.o
 -include ./common.mk
 
 # ---- Ocean rules (after common.mk so MFLAGS/CC are defined) ------------------
-OCEAN_SOURCES := $(shell find $(OCEAN_DIR) $(OCEAN_V5)/pros -name '*.oc' ! -name '*_test.oc' 2>/dev/null)
+OCEAN_SOURCES := $(shell find $(OCEAN_DIR) $(OCEAN_V5)/pros $(OCEAN_V5)/lvgl -name '*.oc' ! -name '*_test.oc' 2>/dev/null)
 
 # 1. Ocean -> LLVM IR. Ocean has no V5 target: emit for wasm32 (32-bit pointers,
 #    no embedded host runtime), then drop its target lines so clang targets ARM.
@@ -92,7 +93,12 @@ $(BINDIR)/ocean.ll: $(OCEAN_SOURCES) $(OCEAN_DIR)/ocean.mod
 $(BINDIR)/ocean.o: $(BINDIR)/ocean.ll
 	$(call test_output_2,Compiled $< ,$(OCEAN_CLANG) $(OCEAN_ARCH) -Os -ffunction-sections -fdata-sections -funwind-tables -fno-pic -Wno-override-module -c -x ir $< -o $@,$(OK_STRING))
 
-# 3. The Ocean runtime, built with PROS's GCC and newlib. -DOC_LIBRARY drops the
+# 3. ARM C shims (aggregate sensor ABI and PROS 4.2.2 workarounds), built with PROS's GCC.
+$(BINDIR)/ocean_shims.o: $(OCEAN_V5)/pros/shims.c
+	$(VV)mkdir -p $(BINDIR)
+	$(call test_output_2,Compiled Ocean shims ,$(CC) -c $(MFLAGS) $(INCLUDE) $(CPPFLAGS) $(GCCFLAGS) -o $@ $<,$(OK_STRING))
+
+# 4. The Ocean runtime, built with PROS's GCC and newlib. -DOC_LIBRARY drops the
 #    executable startup code (PROS provides main), as ocean does for library
 #    builds. -D_longjmp=longjmp: newlib only has longjmp. -D__thread= makes its
 #    thread-locals plain globals: newlib on the V5 has no thread pointer.

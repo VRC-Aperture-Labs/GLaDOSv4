@@ -7,6 +7,7 @@ func runAutonomous() {
     autonomousRoutine();
     for (;;) {
         if (!autonomousActive()) break;
+        guiUpdate();
         pros.Delay(10);
     }
 }
@@ -18,7 +19,7 @@ func autonomousRoutine() {
 
     // drive forward
     drive(100, 0, baseSpeed);
-    pros.Delay(500);
+    delayWithGui(500);
     stopDrive();
 
     // make sure stuff is stopped at the end

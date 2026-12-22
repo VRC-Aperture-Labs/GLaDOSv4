@@ -1,0 +1,199 @@
+// Brain-screen GUI for GLaDOSv4, ported from src/gui.cpp to Ocean.
+//
+// Runs cooperatively from the competition task (initialize, disabled,
+// competition_initialize, autonomous, opcontrol) so all Ocean code stays on a
+// single PROS task.
+package glados;
+
+import "math";
+import "strconv";
+import "github.com/junglehornet/ocean-v5/pros";
+
+enum Team { Red, Blue, }
+
+selectedTeam: Team = Team.Red;
+
+guiBackground: const u32 = 0x000000;
+guiPanel: const u32 = 0x1D2939;
+guiShadow: const u32 = 0x080D15;
+guiWhite: const u32 = 0xF4F7FB;
+guiMuted: const u32 = 0xA8B7CA;
+guiAccent: const u32 = 0x56D6C9;
+guiRed: const u32 = 0xC9364F;
+guiBlue: const u32 = 0x2767D8;
+
+struct Rect {
+    x, y, w, h int;
+}
+
+func (r Rect) contains(px, py int) bool {
+    return px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h;
+}
+
+teamButton: const Rect = {x: 24, y: 90, w: 208, h: 96};
+debugButton: const Rect = {x: 248, y: 90, w: 208, h: 96};
+backButton: const Rect = {x: 370, y: 12, w: 86, h: 36};
+
+guiMotorCount: const int = 8;
+guiMotorLabels: const [8]string = {
+    "FL", "FR", "BL", "BR", "ARM L", "ARM R", "INTAKE", "TOGGLER",
+};
+
+guiScreen: pros.Screen;
+guiInitialized: bool = false;
+guiDebug: bool = false;
+guiWasDown: bool = false;
+guiHeld: int = 0;
+guiRefresh: int = 0;
+guiLastTickMs: int = 0;
+
+func guiMotors() [8]pros.Motor {
+    return [8]pros.Motor{
+        frontLeft, frontRight, backLeft, backRight,
+        armL, armR, intake, toggler,
+    };
+}
+
+func guiMotorCard(index int) Rect {
+    col := index / 4;
+    row := index % 4;
+    return Rect{x: 24 + col * 222, y: 56 + row * 46, w: 210, h: 38};
+}
+
+func guiRounded(r Rect, color u32, radius int) {
+    guiScreen.SetPen(color);
+    guiScreen.FillRect(r.x + radius, r.y, r.x + r.w - radius - 1, r.y + r.h - 1);
+    guiScreen.FillRect(r.x, r.y + radius, r.x + r.w - 1, r.y + r.h - radius - 1);
+    x0, x1 := r.x + radius, r.x + r.w - radius - 1;
+    y0, y1 := r.y + radius, r.y + r.h - radius - 1;
+    guiScreen.FillCircle(x0, y0, radius);
+    guiScreen.FillCircle(x0, y1, radius);
+    guiScreen.FillCircle(x1, y0, radius);
+    guiScreen.FillCircle(x1, y1, radius);
+}
+
+func guiText(size pros.TextFormat, x, y int, color, surface u32, value string) {
+    // PROS uses the eraser color as the opaque background behind each glyph.
+    guiScreen.SetEraser(surface);
+    guiScreen.SetPen(color);
+    guiScreen.PrintAt(size, x, y, value);
+}
+
+func guiLabel(x, y int, value string, color, surface u32) {
+    guiText(pros.TextFormat.Medium, x, y, color, surface, value);
+}
+
+func guiButton(r Rect, color u32, isPressed bool) {
+    guiRounded(Rect{x: r.x, y: r.y + 3, w: r.w, h: r.h}, guiShadow, 10);
+    guiRounded(r, isPressed ? guiPanel : color, 10);
+}
+
+func guiDraw(debug bool, held int) {
+    guiScreen.SetEraser(guiBackground);
+    guiScreen.Erase();
+    guiLabel(24, 16, "GLaDOS", guiAccent, guiBackground);
+    guiLabel(108, 16, debug ? "/ DEBUG (deg)" : "/ CONTROL", guiMuted, guiBackground);
+    if (debug) {
+        guiButton(backButton, guiPanel, held == 3);
+        guiLabel(383, 22, "< Back", guiWhite, guiPanel);
+        for (i := 0; i < guiMotorCount; i++) {
+            card := guiMotorCard(i);
+            guiRounded(card, guiPanel, 8);
+            guiLabel(card.x + 12, card.y + 11, guiMotorLabels[i], guiMuted, guiPanel);
+        }
+    } else {
+        guiLabel(24, 56, "Choose your team", guiMuted, guiBackground);
+        red := selectedTeam == Team.Red;
+        teamColor := red ? guiRed : guiBlue;
+        guiButton(teamButton, teamColor, held == 1);
+        guiButton(debugButton, guiPanel, held == 2);
+        teamSurface := held == 1 ? guiPanel : teamColor;
+        guiLabel(42, 104, "TEAM", guiWhite, teamSurface);
+        guiText(pros.TextFormat.Large, 42, 132, guiWhite, teamSurface, red ? "Red" : "Blue");
+        guiLabel(266, 104, "TOOLS", guiMuted, guiPanel);
+        guiText(pros.TextFormat.Large, 266, 132, guiWhite, guiPanel, "Debug");
+        guiLabel(24, 212, "Tap team to switch. Ready for the field.", guiMuted, guiBackground);
+    }
+}
+
+func formatTenths(value float) string {
+    if (!math.IsFinite(value)) return "--";
+    tenths := math.Round(value * 10.0)->int;
+    neg := tenths < 0;
+    if (neg) tenths = -tenths;
+    whole := tenths / 10;
+    frac := tenths % 10;
+    if (neg) return "-" + strconv.Itoa(whole) + "." + strconv.Itoa(frac);
+    return strconv.Itoa(whole) + "." + strconv.Itoa(frac);
+}
+
+func guiReadings() {
+    motors := guiMotors();
+    for (i := 0; i < guiMotorCount; i++) {
+        card := guiMotorCard(i);
+        guiScreen.SetPen(guiPanel);
+        guiScreen.FillRect(card.x + 96, card.y + 6, card.x + card.w - 10, card.y + card.h - 6);
+        value := motors[i].Position();
+        guiText(pros.TextFormat.Medium, card.x + 98, card.y + 11, guiWhite, guiPanel, formatTenths(value));
+    }
+}
+
+func guiHit(debug bool, x, y int) int {
+    if (debug) return backButton.contains(x, y) ? 3 : 0;
+    if (teamButton.contains(x, y)) return 1;
+    if (debugButton.contains(x, y)) return 2;
+    return 0;
+}
+
+func guiInit() {
+    if (guiInitialized) return;
+    guiInitialized = true;
+    guiDebug = false;
+    guiWasDown = false;
+    guiHeld = 0;
+    guiRefresh = 0;
+    guiLastTickMs = pros.Millis();
+    guiDraw(guiDebug, guiHeld);
+}
+
+func guiUpdate() {
+    if (!guiInitialized) return;
+    now := pros.Millis();
+    if (now - guiLastTickMs < 20) return;
+    guiLastTickMs = now;
+
+    touch := guiScreen.Touch();
+    ev := touch.Event();
+    down := ev == pros.TouchEvent.Pressed || ev == pros.TouchEvent.Held;
+    if (down && !guiWasDown) {
+        guiHeld = guiHit(guiDebug, touch.X->int, touch.Y->int);
+        guiDraw(guiDebug, guiHeld);
+    } else if (!down && guiWasDown) {
+        if (guiHeld != 0 && ev != pros.TouchEvent.Error && guiHeld == guiHit(guiDebug, touch.X->int, touch.Y->int)) {
+            if (guiHeld == 1) selectedTeam = selectedTeam == Team.Red ? Team.Blue : Team.Red;
+            if (guiHeld == 2) {
+                guiDebug = true;
+                guiRefresh = 0;
+            }
+            if (guiHeld == 3) guiDebug = false;
+        }
+        guiHeld = 0;
+        guiDraw(guiDebug, guiHeld);
+    }
+    guiWasDown = down;
+    if (guiDebug) {
+        if (guiRefresh % 5 == 0) guiReadings();
+        guiRefresh++;
+    }
+}
+
+func delayWithGui(ms int) {
+    start := pros.Millis();
+    for (;;) {
+        guiUpdate();
+        elapsed := pros.Millis() - start;
+        if (elapsed >= ms) break;
+        remaining := ms - elapsed;
+        pros.Delay(remaining < 10 ? remaining : 10);
+    }
+}
