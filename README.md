@@ -34,7 +34,7 @@ the next run. Restarting the program resets the selection to Red.
 
 Building needs everything PROS needs, plus:
 
-- `ocean` (v0.9.3 or newer) and Clang with the ARM backend.
+- `ocean` (v0.9.5 or newer) and Clang with the ARM backend.
 - [`ocean-v5`](../ocean-v5) at `../ocean-v5` or in the Ocean module cache (override with `OCEAN_V5=...`).
 - The vendored Ocean runtime source `ocean/runtime/core.c` matching the installed compiler (override with `OCEAN_RUNTIME=...`).
 

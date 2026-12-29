@@ -63,10 +63,10 @@ $(BINDIR):
 OCEAN         ?= ocean
 OCEAN_CLANG   ?= clang
 OCEAN_DIR     := $(ROOT)/ocean
-OCEAN_V5      ?= $(firstword $(wildcard $(ROOT)/../ocean-v5 $(HOME)/.cache/ocean/modules/github.com/junglehornet/ocean-v5@latest))
+OCEAN_V5      ?= $(firstword $(wildcard $(ROOT)/../ocean-v5 $(if $(strip $(OCEAN_MOD_CACHE)),$(OCEAN_MOD_CACHE),$(HOME)/.cache/ocean/modules)/github.com/junglehornet/ocean-v5@latest))
 # Vendored copy of compiler/runtime/core.c from the Ocean compiler, taken at
-# commit 61b7672 (v0.9.3). It must match the installed compiler: recopy it
-# after upgrading ocean.
+# commit 6463132 (v0.9.5), patched for 32-bit ARM/newlib (oc_u128 and memalign).
+# It must match the installed compiler: recopy it after upgrading ocean.
 OCEAN_RUNTIME ?= $(OCEAN_DIR)/runtime/core.c
 # Recursive (=) so it picks up MFLAGS from common.mk: the object must use the
 # same CPU, FPU, float ABI (hard on PROS 4.2) and Thumb mode as PROS.
@@ -84,7 +84,7 @@ OCEAN_SOURCES := $(shell find $(OCEAN_DIR) $(OCEAN_V5)/pros $(OCEAN_V5)/lvgl -na
 
 # 1. Ocean -> LLVM IR. Ocean has no V5 target: emit for wasm32 (32-bit pointers,
 #    no embedded host runtime), then drop its target lines so clang targets ARM.
-$(BINDIR)/ocean.ll: $(OCEAN_SOURCES) $(OCEAN_DIR)/ocean.mod
+$(BINDIR)/ocean.ll: $(OCEAN_SOURCES) $(OCEAN_DIR)/ocean.mod $(OCEAN_DIR)/ocean.sum
 	$(VV)mkdir -p $(BINDIR)
 	$(call test_output_2,Compiled Ocean $(OCEAN_DIR) ,env OCOS=js OCARCH=wasm $(OCEAN) build --emit-llvm $(OCEAN_DIR) -o $(BINDIR)/ocean.wasm.ll,$(OK_STRING))
 	$(VV)sed -E '/^target (datalayout|triple) =/d' $(BINDIR)/ocean.wasm.ll > $@
@@ -102,6 +102,7 @@ $(BINDIR)/ocean_shims.o: $(OCEAN_V5)/pros/shims.c
 #    executable startup code (PROS provides main), as ocean does for library
 #    builds. -D_longjmp=longjmp: newlib only has longjmp. -D__thread= makes its
 #    thread-locals plain globals: newlib on the V5 has no thread pointer.
+#    -D__wasm__ disables the 32 MiB mmap slab allocator (newlib has no sys/mman.h).
 $(BINDIR)/ocean_runtime.o: $(OCEAN_RUNTIME)
 	$(VV)mkdir -p $(BINDIR)
-	$(call test_output_2,Compiled Ocean runtime ,$(CC) -c $(MFLAGS) $(CPPFLAGS) $(GCCFLAGS) -w -DOC_LIBRARY -D__thread= -D_longjmp=longjmp -o $@ $<,$(OK_STRING))
+	$(call test_output_2,Compiled Ocean runtime ,$(CC) -c $(MFLAGS) $(CPPFLAGS) $(GCCFLAGS) -w -DOC_LIBRARY -D__thread= -D_longjmp=longjmp -D__wasm__ -o $@ $<,$(OK_STRING))

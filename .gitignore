@@ -16,5 +16,6 @@ temp.errors
 *.ini
 .d/
 
-# Ocean sum
+# Ocean
 ocean/ocean.sum
+.ocean-manifest.lock
