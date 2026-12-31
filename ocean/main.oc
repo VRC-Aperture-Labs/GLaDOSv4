@@ -2,6 +2,7 @@
 package glados;
 
 import "math";
+import "runtime";
 import "github.com/junglehornet/ocean-v5/pros";
 
 /* ================ devices ================ */
@@ -141,42 +142,31 @@ func intakeOff() {
     velocity(intake, 0);
 }
 
-func autonomousActive() bool { return !field.IsDisabled() && field.IsAutonomous(); }
-
-func waitWhileDisabled() {
-    for (;;) {
-        if (!field.IsDisabled()) break;
-        guiUpdate();
-        pros.Delay(10);
-    }
-}
-
 func configure(motor pros.Motor, gearset pros.Gearset, brake pros.BrakeMode) {
     motor.SetGearing(gearset);
-    motor.SetEncoderUnits(pros.EncoderUnits.Degrees);
+    motor.SetEncoderUnits(.Degrees);
     motor.SetBrakeMode(brake);
 }
 
 func runInitialize() {
-    configure(frontLeft, pros.Gearset.Green, pros.BrakeMode.Brake);
-    configure(frontRight, pros.Gearset.Green, pros.BrakeMode.Brake);
-    configure(backLeft, pros.Gearset.Green, pros.BrakeMode.Brake);
-    configure(backRight, pros.Gearset.Green, pros.BrakeMode.Brake);
-    configure(armL, pros.Gearset.Red, pros.BrakeMode.Hold);
-    configure(armR, pros.Gearset.Red, pros.BrakeMode.Hold);
-    configure(intake, pros.Gearset.Green, pros.BrakeMode.Coast);
-    configure(toggler, pros.Gearset.Green, pros.BrakeMode.Coast);
+    configure(frontLeft, .Green, .Brake);
+    configure(frontRight, .Green, .Brake);
+    configure(backLeft, .Green, .Brake);
+    configure(backRight, .Green, .Brake);
+    configure(armL, .Green, .Hold);
+    configure(armR, .Green, .Hold);
+    configure(intake, .Green, .Coast);
+    configure(toggler, .Green, .Coast);
     stopAll();
     guiInit();
 }
 
 func runDisabled() {
     stopAll();
-    waitWhileDisabled();
 }
 
 func controlArm() {
-    up, down := pressed(pros.Button.R1), pressed(pros.Button.R2);
+    up, down := pressed(.R1), pressed(.R2);
     if ((btoi(up) ^ btoi(down)) == 0) {
         // both or none are pressed
         armL.Brake(); armR.Brake();
@@ -215,20 +205,20 @@ func runToggler() {
  * - Down button: toggle slow mode
  * - Up button: move arm to match loading height
  */
-func runOpcontrol() {
+async func runOpcontrol() {
     stopAll();
-    for (true) {
+    ticker := runtime.NewTicker(10);
+    for (;;) {
         if (field.IsDisabled() || field.IsAutonomous()) break;
-        if (tapped(pros.Button.L1)) intakeIn();
-        if (tapped(pros.Button.L2)) intakeOut();
-        if (tapped(pros.Button.Down)) toggleSlow();
-        if (tapped(pros.Button.Up)) moveArmToLoadHeight();
-        //if (tapped(pros.Button.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
+        if (tapped(.L1)) intakeIn();
+        if (tapped(.L2)) intakeOut();
+        if (tapped(.Down)) toggleSlow();
+        if (tapped(.Up)) moveArmToLoadHeight();
+        //if (tapped(.Y)) driveMultiplier = driveMultiplier == 0.25 ? 0.75 : 0.25;
         controlArm();
-        if (tapped(pros.Button.A)) runToggler();
-        drive(curve(pros.Analog.LeftY), curve(pros.Analog.RightX), driveMultiplier);
-        guiUpdate();
-        pros.Delay(10);
+        if (tapped(.A)) runToggler();
+        drive(curve(.LeftY), curve(.RightX), driveMultiplier);
+        ticker.Tick().await();
     }
     stopAll();
 }
@@ -236,6 +226,6 @@ func runOpcontrol() {
 // PROS competition entry points.
 extern func initialize() { runInitialize(); }
 extern func disabled() { runDisabled(); }
-extern func competition_initialize() { waitWhileDisabled(); }
-extern func autonomous() { runAutonomous(); }
-extern func opcontrol() { runOpcontrol(); }
+extern func competition_initialize() {}
+extern func autonomous() { runAutonomous().await(); }
+extern func opcontrol() { runOpcontrol().await(); }

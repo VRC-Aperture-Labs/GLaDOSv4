@@ -1,25 +1,20 @@
 package glados;
 
-import "github.com/junglehornet/ocean-v5/pros";
+import "runtime";
 
 // automomnus (this is correct spelling do not change)
-func runAutonomous() {
-    autonomousRoutine();
-    for (;;) {
-        if (!autonomousActive()) break;
-        guiUpdate();
-        pros.Delay(10);
-    }
+async func runAutonomous() {
+    autonomousRoutine().await();
 }
 
-func autonomousRoutine() {
+async func autonomousRoutine() {
     baseSpeed := 0.5;
 
     stopAll();
 
     // drive forward
     drive(100, 0, baseSpeed);
-    delayWithGui(500);
+    runtime.Sleep(500).await();
     stopDrive();
 
     // make sure stuff is stopped at the end

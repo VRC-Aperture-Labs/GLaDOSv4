@@ -12,10 +12,10 @@ The robot logic and brain-screen GUI are written in [Ocean](https://ocean-lang.d
 
 | File | Language | Contents |
 | --- | --- | --- |
-| `ocean/main.oc` | Ocean | Motors, drive, controls, and the PROS entry points (`initialize`, `autonomous`, `opcontrol`, ...) |
-| `ocean/auton.oc` | Ocean | Autonomous routine |
-| `ocean/gui.oc` | Ocean | `pros.Screen` brain-screen GUI (team selector and motor debug page), stepped cooperatively from the competition task |
-| `ocean/ocean.mod` | — | Ocean module; requires `github.com/junglehornet/ocean-v5` |
+| `ocean/main.oc` | Ocean | Motors, drive, controls, async opcontrol loop, and the PROS entry points (`initialize`, `autonomous`, `opcontrol`, ...) |
+| `ocean/auton.oc` | Ocean | Async autonomous routine (`async func` / `runtime.Sleep`) |
+| `ocean/gui.oc` | Ocean | `pros.Screen` brain-screen GUI (team selector and motor debug page), running in its own PROS task via `pros.SpawnTask` |
+| `ocean/ocean.mod` | — | Ocean module; selects `github.com/junglehornet/ocean-v5/runtime` and requires `github.com/junglehornet/ocean-v5` |
 
 A legacy C++ translation of the robot logic is kept in `src/main.cpp.d`.
 
@@ -34,20 +34,18 @@ the next run. Restarting the program resets the selection to Red.
 
 Building needs everything PROS needs, plus:
 
-- `ocean` (v0.9.5 or newer) and Clang with the ARM backend.
-- [`ocean-v5`](../ocean-v5) at `../ocean-v5` or in the Ocean module cache (override with `OCEAN_V5=...`).
-- The vendored Ocean runtime source `ocean/runtime/core.c` matching the installed compiler (override with `OCEAN_RUNTIME=...`).
+- `ocean` (v0.10.0 or newer, with `--target=armv7a-vexv5` and `-c` support) and Clang with the ARM backend.
+- [`ocean-v5`](https://github.com/junglehornet/ocean-v5) at `../ocean-v5` or in the Ocean module cache (override with `OCEAN_V5=...`).
+- An `arm-none-eabi` newlib sysroot (auto-detected from `TOOLCHAIN_ROOT`, `/usr/arm-none-eabi`, or `arm-none-eabi-gcc -print-sysroot`; override with `OCEAN_SYSROOT=...`).
 
-The `Makefile` adds four Ocean steps before the normal PROS link. See the
-"Ocean" sections in it and the [ocean-v5 README](../ocean-v5/README.md#using-it-in-a-pros-project)
+The `Makefile` adds two Ocean steps before the normal PROS link. See the
+"Ocean" sections in it and the `ocean-v5` README
 for why it works this way:
 
-1. `ocean build --emit-llvm` (for wasm32) → `bin/ocean.ll`
-2. `clang` → `bin/ocean.o`, using the CPU, FPU, float ABI and Thumb flags from `MFLAGS`
-3. `arm-none-eabi-gcc` → `bin/ocean_shims.o` (ARM C shims from `ocean-v5/pros/shims.c`)
-4. `arm-none-eabi-gcc` → `bin/ocean_runtime.o`
+1. `ocean build --target=armv7a-vexv5 -c --clangflags "-mfloat-abi=hard"` → `bin/ocean.o` (robot package, `ocean-v5`, and Ocean's bare-metal VEX V5 runtime)
+2. `arm-none-eabi-gcc` → `bin/ocean_shims.o` (per-task Ocean TLS, aggregate sensor ABI, and PROS 4.2.2 workarounds from `ocean-v5/pros/shims.c`)
 
-Check the Ocean code on any computer with `ocean check ocean`.
+Check the Ocean code on any computer with `ocean check ocean`, or validate the VEX V5 target directly with `OCEAN_SYSROOT=... ocean check --target=armv7a-vexv5 ocean`.
 
 Toolchain used: Arch's `arm-none-eabi-gcc` 16.2.0, binutils 2.47 and
 `arm-none-eabi-newlib` (`sudo pacman -S arm-none-eabi-gcc arm-none-eabi-newlib`).
